@@ -1,0 +1,23 @@
+# Daily ingest on GitHub Actions (free for public repos).
+# Copy this file to the repository root .github/workflows/ingest.yml and set
+# repository secrets: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
+# (permission: Workers KV Storage > Edit), FUEL_KV_NAMESPACE_ID.
+name: Ingest MIMIT fuel prices
+on:
+  schedule:
+    - cron: "30 8 * * *" # 08:30 UTC, after MIMIT publishes (~07:45 UTC)
+  workflow_dispatch: {}
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download MIMIT CSVs, build snapshot, upload to KV
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FUEL_KV_NAMESPACE_ID: ${{ secrets.FUEL_KV_NAMESPACE_ID }}
+        run: node scripts/ingest.mjs --upload
