@@ -5,7 +5,14 @@
 name: Ingest MIMIT fuel prices
 on:
   schedule:
-    - cron: "30 8 * * *" # 08:30 UTC, after MIMIT publishes (~07:45 UTC)
+    # GitHub delays scheduled runs by ~7-9h on this repo (observed 21-25 Dec 2026:
+    # 08:30 cron actually started 15:49-18:05 UTC), so the first cron is set early
+    # to land around midday UTC with the fresh MIMIT file (published ~07:45 UTC).
+    # The 08:30 cron stays as a safety net: it can never start before publication,
+    # so if the early run ever fires on time (pre-publication, stale file), this
+    # one re-ingests the fresh file the same day. Ingest is idempotent.
+    - cron: "30 5 * * *" # 05:30 UTC nominal, ~12:50-15:00 UTC with observed delay
+    - cron: "30 8 * * *" # 08:30 UTC safety net, after MIMIT publishes (~07:45 UTC)
   workflow_dispatch: {}
 jobs:
   ingest:
