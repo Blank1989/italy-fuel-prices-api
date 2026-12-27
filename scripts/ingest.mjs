@@ -49,6 +49,25 @@ console.log(JSON.stringify({
 if (args.has("--upload")) {
   const { CLOUDFLARE_ACCOUNT_ID: acct, CLOUDFLARE_API_TOKEN: token, FUEL_KV_NAMESPACE_ID: ns } = process.env;
   if (!acct || !token || !ns) throw new Error("missing CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / FUEL_KV_NAMESPACE_ID");
+  // Free-tier guard: KV allows only 1,000 writes/day and one snapshot is
+  // ~322 keys, while two scheduled runs/day can both land after MIMIT
+  // publishes. If KV already holds this extraction, skip the re-upload
+  // (one read instead of ~322 writes). --force overrides; any read
+  // failure falls through to the upload, so freshness is never blocked.
+  if (!args.has("--force")) {
+    try {
+      const mr = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${acct}/storage/kv/namespaces/${ns}/values/meta`,
+        { headers: { authorization: `Bearer ${token}` } });
+      if (mr.ok) {
+        const existing = await mr.json().catch(() => null);
+        if (existing?.extractionDate === extraction) {
+          console.log(`KV already holds extraction ${extraction}; skipping upload of ${bulk.length} keys`);
+          process.exit(0);
+        }
+      }
+    } catch { /* fall through to upload */ }
+  }
   // Cloudflare KV bulk write: up to 10,000 pairs / 100 MB per request.
   const r = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${acct}/storage/kv/namespaces/${ns}/bulk`,
